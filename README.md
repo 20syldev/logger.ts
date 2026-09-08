@@ -129,30 +129,30 @@ logger.print(entry);
 
 Creates a logger instance with the following options:
 
-| Option | Default | Description |
-|---|---|---|
-| `maxEntries` | `1000` | Maximum logs in memory (FIFO eviction) |
-| `cors` | `"*"` | CORS origin header for `serve()` |
-| `order` | `"asc"` | Default sort order (`"asc"` or `"desc"`) |
-| `sort` | `"timestamp"` | Default sort field |
-| `console` | `true` | Auto-print to console on each `.log()` |
-| `theme` | `"colored"` | Theme preset name, custom theme object, or `false` to disable |
-| `maxAge` | `null` | TTL in seconds (auto-removes old entries) |
-| `timeFormat` | `"time"` | Timestamp format: `"time"`, `"iso"`, `"locale"`, `"date"`, `"datetime"`, `"utc"`, or `(date: Date) => string` |
+| Option       | Default       | Description                                                                                                   |
+| ------------ | ------------- | ------------------------------------------------------------------------------------------------------------- |
+| `maxEntries` | `1000`        | Maximum logs in memory (FIFO eviction)                                                                        |
+| `cors`       | `"*"`         | CORS origin header for `serve()`                                                                              |
+| `order`      | `"asc"`       | Default sort order (`"asc"` or `"desc"`)                                                                      |
+| `sort`       | `"timestamp"` | Default sort field                                                                                            |
+| `console`    | `true`        | Auto-print to console on each `.log()`                                                                        |
+| `theme`      | `"colored"`   | Theme preset name, custom theme object, or `false` to disable                                                 |
+| `maxAge`     | `null`        | TTL in seconds (auto-removes old entries)                                                                     |
+| `timeFormat` | `"time"`      | Timestamp format: `"time"`, `"iso"`, `"locale"`, `"date"`, `"datetime"`, `"utc"`, or `(date: Date) => string` |
 
 ### Methods
 
-| Method | Description |
-|---|---|
-| `.log(entry)` | Adds a structured entry. Auto-adds `timestamp` if missing. Returns the entry or `null`. |
-| `.request(req, res, extras)` | Logs from Node.js HTTP objects. Returns the entry or `null`. |
-| `.print(entry)` | Manually prints an entry to console. |
-| `.entries()` | Returns all stored logs (sorted, TTL-filtered). |
-| `.clear()` | Removes all stored logs. |
-| `.serve(port)` | Starts an HTTP server serving logs as JSON. |
-| `.group(name)` | Creates a sub-logger with a namespace. |
-| `.on(event, cb)` | Listens to events (`"log"`, `"clear"`). |
-| `.off(event, cb)` | Removes an event listener. |
+| Method                       | Description                                                                             |
+| ---------------------------- | --------------------------------------------------------------------------------------- |
+| `.log(entry)`                | Adds a structured entry. Auto-adds `timestamp` if missing. Returns the entry or `null`. |
+| `.request(req, res, extras)` | Logs from Node.js HTTP objects. Returns the entry or `null`.                            |
+| `.print(entry)`              | Manually prints an entry to console.                                                    |
+| `.entries()`                 | Returns all stored logs (sorted, TTL-filtered).                                         |
+| `.clear()`                   | Removes all stored logs.                                                                |
+| `.serve(port)`               | Starts an HTTP server serving logs as JSON.                                             |
+| `.group(name)`               | Creates a sub-logger with a namespace.                                                  |
+| `.on(event, cb)`             | Listens to events (`"log"`, `"clear"`).                                                 |
+| `.off(event, cb)`            | Removes an event listener.                                                              |
 
 ### Public exports
 
@@ -162,12 +162,12 @@ Beyond `createLogger`, the module exposes utilities and types for advanced usage
 import {
     createLogger,
     // Theme utilities
-    themes,          // Record of built-in theme presets
-    resolveTheme,    // Resolve a theme name or config into a Theme object
-    defaultColors,   // Default ANSI color palette
-    defaultIcons,    // Default status icons
+    themes, // Record of built-in theme presets
+    resolveTheme, // Resolve a theme name or config into a Theme object
+    defaultColors, // Default ANSI color palette
+    defaultIcons, // Default status icons
     // Event bus
-    createEventBus,  // Standalone event emitter (used internally)
+    createEventBus, // Standalone event emitter (used internally)
 } from "@20syldev/logger.ts";
 ```
 
