@@ -37,6 +37,31 @@ logger.log({
 });
 ```
 
+### Log levels
+
+Each entry carries a level: `debug`, `info`, `warn` or `error`. Use the dedicated
+methods, or set `level` on the entry yourself.
+
+```js
+logger.debug({ method: "GET", url: "/debug/query", status: 200 });
+logger.info({ method: "GET", url: "/api/users", status: 200 });
+logger.warn({ method: "POST", url: "/api/upload", status: 413 });
+logger.error({ method: "DELETE", url: "/api/data", status: 500 });
+```
+
+Set a minimum level to drop anything less severe. Entries logged through `.log()`
+without an explicit `level` count as `info`.
+
+```js
+const logger = createLogger({ level: "warn" });
+
+logger.info({ url: "/noisy" }); // → null, not stored
+logger.error({ url: "/boom" }); // → stored
+```
+
+The `detailed` theme prints the level; any custom theme can use the `{level}`
+placeholder, coloured through `levelDebug`, `levelInfo`, `levelWarn` and `levelError`.
+
 ### Log from Node.js request/response
 
 ```js
@@ -64,7 +89,11 @@ Query parameters for ordering and filtering:
 GET /?order=desc&sort=timestamp
 GET /?limit=50&status=200&method=GET
 GET /?_group=auth
+GET /?level=warn
 ```
+
+`level` is a minimum, not an exact match: `?level=warn` returns `warn` and `error`
+entries.
 
 ### Health check
 
@@ -138,21 +167,23 @@ Creates a logger instance with the following options:
 | `console`    | `true`        | Auto-print to console on each `.log()`                                                                        |
 | `theme`      | `"colored"`   | Theme preset name, custom theme object, or `false` to disable                                                 |
 | `maxAge`     | `null`        | TTL in seconds (auto-removes old entries)                                                                     |
+| `level`      | `"debug"`     | Minimum level to store (`"debug"`, `"info"`, `"warn"`, `"error"`)                                             |
 | `timeFormat` | `"time"`      | Timestamp format: `"time"`, `"iso"`, `"locale"`, `"date"`, `"datetime"`, `"utc"`, or `(date: Date) => string` |
 
 ### Methods
 
-| Method                       | Description                                                                             |
-| ---------------------------- | --------------------------------------------------------------------------------------- |
-| `.log(entry)`                | Adds a structured entry. Auto-adds `timestamp` if missing. Returns the entry or `null`. |
-| `.request(req, res, extras)` | Logs from Node.js HTTP objects. Returns the entry or `null`.                            |
-| `.print(entry)`              | Manually prints an entry to console.                                                    |
-| `.entries()`                 | Returns all stored logs (sorted, TTL-filtered).                                         |
-| `.clear()`                   | Removes all stored logs.                                                                |
-| `.serve(port)`               | Starts an HTTP server serving logs as JSON.                                             |
-| `.group(name)`               | Creates a sub-logger with a namespace.                                                  |
-| `.on(event, cb)`             | Listens to events (`"log"`, `"clear"`).                                                 |
-| `.off(event, cb)`            | Removes an event listener.                                                              |
+| Method                                                              | Description                                                                             |
+| ------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `.log(entry)`                                                       | Adds a structured entry. Auto-adds `timestamp` if missing. Returns the entry or `null`. |
+| `.debug(entry)` / `.info(entry)` / `.warn(entry)` / `.error(entry)` | Same as `.log()`, tagged with the matching level.                                       |
+| `.request(req, res, extras)`                                        | Logs from Node.js HTTP objects. Returns the entry or `null`.                            |
+| `.print(entry)`                                                     | Manually prints an entry to console.                                                    |
+| `.entries()`                                                        | Returns all stored logs (sorted, TTL-filtered).                                         |
+| `.clear()`                                                          | Removes all stored logs.                                                                |
+| `.serve(port)`                                                      | Starts an HTTP server serving logs as JSON.                                             |
+| `.group(name)`                                                      | Creates a sub-logger with a namespace.                                                  |
+| `.on(event, cb)`                                                    | Listens to events (`"log"`, `"clear"`).                                                 |
+| `.off(event, cb)`                                                   | Removes an event listener.                                                              |
 
 ### Public exports
 
@@ -166,6 +197,10 @@ import {
     resolveTheme, // Resolve a theme name or config into a Theme object
     defaultColors, // Default ANSI color palette
     defaultIcons, // Default status icons
+    getLevelColor, // Resolve the ANSI color for a log level
+    // Levels
+    LOG_LEVELS, // Tuple of level names, least to most severe
+    LEVEL_PRIORITY, // Record mapping each level to its numeric priority
     // Event bus
     createEventBus, // Standalone event emitter (used internally)
 } from "@20syldev/logger.ts";
@@ -176,6 +211,7 @@ import {
 ```ts
 import type {
     LogEntry,
+    LogLevel,
     Logger,
     SubLogger,
     LoggerOptions,
