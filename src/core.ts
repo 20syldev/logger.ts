@@ -1,5 +1,7 @@
 import http from "node:http";
 import type { LogEntry, LoggerOptions, Logger, SubLogger, TimeFormat, Theme } from "./types.js";
+import type { LogLevel } from "./levels.js";
+import { LEVEL_PRIORITY } from "./levels.js";
 import { hasTimestamp } from "./timestamp.js";
 import { resolveTheme, formatEntry } from "./themes.js";
 import { cleanByAge, sortLogs } from "./filters.js";
@@ -21,6 +23,7 @@ export function createLogger(options: LoggerOptions = {}): Logger {
     const defaultSort = options.sort ?? "timestamp";
     const consolePrint = options.console ?? true;
     const maxAge = options.maxAge ?? null;
+    const minLevel: LogLevel = options.level ?? "debug";
     const theme: Theme | null = resolveTheme(options.theme ?? "colored");
     const timeFormat: TimeFormat = options.timeFormat ?? "time";
 
@@ -39,6 +42,9 @@ export function createLogger(options: LoggerOptions = {}): Logger {
 
     function log(entry: LogEntry, groupName?: string): LogEntry | null {
         if (!entry || typeof entry !== "object") return null;
+
+        const entryLevel = typeof entry.level === "string" ? entry.level : "info";
+        if ((LEVEL_PRIORITY[entryLevel] ?? 1) < LEVEL_PRIORITY[minLevel]) return null;
 
         const record: LogEntry = hasTimestamp(entry)
             ? { ...entry }
@@ -59,6 +65,22 @@ export function createLogger(options: LoggerOptions = {}): Logger {
 
         emit("log", record);
         return record;
+    }
+
+    function debug(entry: LogEntry, groupName?: string): LogEntry | null {
+        return log({ level: "debug", ...entry }, groupName);
+    }
+
+    function info(entry: LogEntry, groupName?: string): LogEntry | null {
+        return log({ level: "info", ...entry }, groupName);
+    }
+
+    function warn(entry: LogEntry, groupName?: string): LogEntry | null {
+        return log({ level: "warn", ...entry }, groupName);
+    }
+
+    function error(entry: LogEntry, groupName?: string): LogEntry | null {
+        return log({ level: "error", ...entry }, groupName);
     }
 
     function request(
@@ -97,6 +119,10 @@ export function createLogger(options: LoggerOptions = {}): Logger {
     function group(name: string): SubLogger {
         return {
             log: (entry: LogEntry) => log(entry, name),
+            debug: (entry: LogEntry) => debug(entry, name),
+            info: (entry: LogEntry) => info(entry, name),
+            warn: (entry: LogEntry) => warn(entry, name),
+            error: (entry: LogEntry) => error(entry, name),
             request: (req: http.IncomingMessage, res: http.ServerResponse, extras: LogEntry = {}) =>
                 log({ method: req.method, url: req.url, status: res.statusCode, ...extras }, name),
             print: (entry: LogEntry) => {
@@ -122,5 +148,5 @@ export function createLogger(options: LoggerOptions = {}): Logger {
         );
     }
 
-    return { log, request, print, entries, clear, serve, group, on, off };
+    return { log, debug, info, warn, error, request, print, entries, clear, serve, group, on, off };
 }

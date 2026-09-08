@@ -24,6 +24,10 @@ export const defaultColors: ThemeColors = {
     group: ansi.magenta,
     key: ansi.gray,
     value: ansi.white,
+    levelDebug: ansi.gray,
+    levelInfo: ansi.cyan,
+    levelWarn: ansi.yellow,
+    levelError: ansi.red,
 };
 
 export const themes: Record<string, Theme> = {
@@ -38,7 +42,7 @@ export const themes: Record<string, Theme> = {
         icons: null,
     },
     detailed: {
-        format: "{time} {icon} {method} {url} \u2192 {status} {duration}",
+        format: "{time} {level} {icon} {method} {url} \u2192 {status} {duration}",
         colors: defaultColors,
         icons: defaultIcons,
     },
@@ -80,6 +84,29 @@ export function getStatusColor(status: string, colors: ThemeColors | null): stri
     if (code >= 300) return colors.status3xx ?? "";
     if (code >= 200) return colors.status2xx ?? "";
     return "";
+}
+
+/**
+ * Returns the ANSI color code for a given log level.
+ *
+ * @param level - The log level string
+ * @param colors - The theme color palette, or `null` if colors are disabled
+ * @returns The matching ANSI escape sequence, or an empty string
+ */
+export function getLevelColor(level: string, colors: ThemeColors | null): string {
+    if (!colors) return "";
+    switch (level) {
+        case "debug":
+            return colors.levelDebug ?? "";
+        case "info":
+            return colors.levelInfo ?? "";
+        case "warn":
+            return colors.levelWarn ?? "";
+        case "error":
+            return colors.levelError ?? "";
+        default:
+            return "";
+    }
 }
 
 /**
@@ -181,6 +208,7 @@ export function formatEntry(
         colors && color && text ? `${color}${text}${reset}` : text;
 
     const time = formatTime(entry, timeFormat);
+    const level = findField(entry, ["level"]);
     const method = findField(entry, ["method", "httpmethod", "http_method", "verb"]);
     const url = findField(entry, ["url", "path", "endpoint", "route", "uri"]);
     const status = findField(entry, ["status", "statuscode", "status_code", "code"]);
@@ -196,6 +224,7 @@ export function formatEntry(
 
     let line = format
         .replace("{time}", c(colors?.timestamp, time))
+        .replace("{level}", c(getLevelColor(level, colors), level ? level.toUpperCase() : ""))
         .replace("{method}", c(colors?.method, method))
         .replace("{url}", c(colors?.url, url))
         .replace("{status}", c(getStatusColor(status, colors), status))

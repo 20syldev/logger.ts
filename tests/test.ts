@@ -5,6 +5,8 @@ import {
     defaultColors,
     defaultIcons,
     createEventBus,
+    LOG_LEVELS,
+    LEVEL_PRIORITY,
 } from "../src/logger.js";
 import type { EventBus } from "../src/logger.js";
 
@@ -167,5 +169,51 @@ const cb = () => {};
 bus.on("clear", cb);
 bus.off("clear", cb);
 console.log("EventBus on/off works: true");
+
+// ── Test 16: Log levels ──
+console.log("\n=== Test 16: Log levels ===");
+const levelled = createLogger({ theme: "detailed" });
+levelled.debug({ method: "GET", url: "/debug/query", status: 200, duration: "3ms" });
+levelled.info({ method: "GET", url: "/api/users", status: 200, duration: "45ms" });
+levelled.warn({ method: "POST", url: "/api/upload", status: 413, duration: "200ms" });
+levelled.error({ method: "DELETE", url: "/api/data", status: 500, duration: "12ms" });
+console.log("Entries count:", levelled.entries().length, "(expected 4)");
+
+// ── Test 17: Minimum level filtering ──
+console.log("\n=== Test 17: Minimum level filtering ===");
+const prod = createLogger({ level: "warn", console: false });
+const dropped = prod.debug({ method: "GET", url: "/debug", status: 200 });
+const alsoDropped = prod.info({ method: "GET", url: "/info", status: 200 });
+const kept = prod.warn({ method: "GET", url: "/warn", status: 400 });
+const alsoKept = prod.error({ method: "GET", url: "/error", status: 500 });
+console.log("debug dropped:", dropped === null, "(expected true)");
+console.log("info dropped:", alsoDropped === null, "(expected true)");
+console.log("warn kept:", kept !== null, "(expected true)");
+console.log("error kept:", alsoKept !== null, "(expected true)");
+console.log("Entries count:", prod.entries().length, "(expected 2)");
+
+// ── Test 18: Levels on groups ──
+console.log("\n=== Test 18: Levels on groups ===");
+const groupLevels = createLogger({ level: "info", theme: "detailed" });
+const authLevel = groupLevels.group("auth");
+const dbLevel = groupLevels.group("db");
+authLevel.debug({ message: "Token parsed" });
+authLevel.info({ method: "POST", url: "/login", status: 200, duration: "50ms" });
+authLevel.error({ method: "POST", url: "/login", status: 401, duration: "10ms" });
+dbLevel.warn({ method: "GET", url: "/query", status: 200, duration: "3000ms" });
+console.log("Entries count:", groupLevels.entries().length, "(expected 3)");
+
+// ── Test 19: .log() without level defaults to info ──
+console.log("\n=== Test 19: .log() without level ===");
+const compat = createLogger({ level: "info", console: false });
+const implicit = compat.log({ method: "GET", url: "/old-style", status: 200 });
+console.log("Untagged entry kept as info:", implicit !== null, "(expected true)");
+const strict = createLogger({ level: "warn", console: false });
+console.log("Dropped when minimum is warn:", strict.log({ msg: "x" }) === null, "(expected true)");
+
+// ── Test 20: Level priorities ──
+console.log("\n=== Test 20: Level priorities ===");
+console.log("Levels:", LOG_LEVELS.join(", "));
+console.log("debug < error:", LEVEL_PRIORITY.debug < LEVEL_PRIORITY.error, "(expected true)");
 
 console.log("\n=== All tests passed! ===\n");

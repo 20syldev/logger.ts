@@ -1,4 +1,5 @@
 import type http from "node:http";
+import type { LogLevel } from "./levels.js";
 
 // ── Types ──
 
@@ -16,6 +17,10 @@ export interface ThemeColors {
     group?: string;
     key?: string;
     value?: string;
+    levelDebug?: string;
+    levelInfo?: string;
+    levelWarn?: string;
+    levelError?: string;
 }
 
 export interface ThemeIcons {
@@ -59,10 +64,15 @@ export interface LoggerOptions {
     theme?: string | CustomTheme | false;
     maxAge?: number | null;
     timeFormat?: TimeFormat;
+    level?: LogLevel;
 }
 
 export interface SubLogger {
     log: (entry: LogEntry) => LogEntry | null;
+    debug: (entry: LogEntry) => LogEntry | null;
+    info: (entry: LogEntry) => LogEntry | null;
+    warn: (entry: LogEntry) => LogEntry | null;
+    error: (entry: LogEntry) => LogEntry | null;
     request: (
         req: http.IncomingMessage,
         res: http.ServerResponse,
