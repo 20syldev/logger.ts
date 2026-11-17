@@ -7,4 +7,15 @@ export default [
     js.configs.recommended,
     ...tseslint.configs.recommended,
     prettier,
+    {
+        files: ["tests/**/*.mjs"],
+        languageOptions: {
+            globals: {
+                console: "readonly",
+                fetch: "readonly",
+                process: "readonly",
+                URL: "readonly",
+            },
+        },
+    },
 ];

@@ -12,8 +12,7 @@
         "prepare": "tsc",
         "build": "tsc",
         "check": "tsc --noEmit && eslint src/ tests/ && prettier --check src/ tests/ README.md",
-        "test": "node --import tsx tests/test.ts",
-        "test:serve": "node --import tsx tests/serve.ts",
+        "test": "tsc && node --test \"tests/*.test.mjs\"",
         "format": "prettier --write src/ tests/ README.md && eslint src/ tests/"
     },
     "devDependencies": {
@@ -22,7 +21,6 @@
         "eslint": "^10.1.0",
         "eslint-config-prettier": "^10.1.8",
         "prettier": "3.8.1",
-        "tsx": "^4.19.0",
         "typescript": "^5.7.0",
         "typescript-eslint": "^8.57.1"
     },
