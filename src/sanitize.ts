@@ -1,0 +1,101 @@
+/**
+ * Tells whether a UTF-16 code unit must never reach a terminal or a log reader as is.
+ *
+ * @param code - The UTF-16 code unit to test
+ * @returns `true` for C0 and C1 controls, DEL, line separators, and invisible or bidirectional controls
+ */
+function isUnsafe(code: number): boolean {
+    return (
+        code < 0x20 ||
+        (code >= 0x7f && code <= 0x9f) ||
+        code === 0x2028 ||
+        code === 0x2029 ||
+        code === 0x061c ||
+        code === 0x180e ||
+        code === 0x200e ||
+        code === 0x200f ||
+        (code >= 0x202a && code <= 0x202e) ||
+        (code >= 0x2060 && code <= 0x206f) ||
+        code === 0xfeff ||
+        (code >= 0xfff9 && code <= 0xfffb)
+    );
+}
+
+// Quick test that mirrors isUnsafe and the tag characters, to skip clean strings
+const UNSAFE =
+    /[\p{Cc}\u061c\u180e\u200e\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb\u{e0000}-\u{e007f}]/u;
+
+// Escape sequences already written, at most one per unsafe code unit
+const ESCAPES = new Map<number, string>();
+
+/**
+ * Writes an unsafe code unit as a visible escape sequence.
+ *
+ * @param code - The UTF-16 code unit to write
+ * @returns A backslash sequence such as a short escape, a hex escape or a Unicode escape
+ */
+function escapeUnit(code: number): string {
+    const cached = ESCAPES.get(code);
+    if (cached !== undefined) return cached;
+
+    let text: string;
+
+    if (code === 0x0a) text = "\\n";
+    else if (code === 0x0d) text = "\\r";
+    else if (code === 0x09) text = "\\t";
+    else {
+        const hex = code.toString(16);
+        text = code < 0x100 ? `\\x${hex.padStart(2, "0")}` : `\\u${hex.padStart(4, "0")}`;
+    }
+
+    ESCAPES.set(code, text);
+    return text;
+}
+
+/**
+ * Escapes the control characters of a string, so that it can only be read as text.
+ *
+ * Controls, invisible and bidirectional characters come out as visible backslash sequences.
+ *
+ * @param text - The string to escape
+ * @returns The escaped string
+ */
+export function escapeText(text: string): string {
+    if (!UNSAFE.test(text)) return text;
+
+    const chunks: string[] = [];
+    let from = 0;
+
+    for (let i = 0; i < text.length; i++) {
+        const code = text.charCodeAt(i);
+        const low = text.charCodeAt(i + 1);
+
+        if (code === 0xdb40 && low >= 0xdc00 && low <= 0xdc7f) {
+            chunks.push(text.slice(from, i), `\\u{${(0xe0000 + low - 0xdc00).toString(16)}}`);
+            from = ++i + 1;
+            continue;
+        }
+
+        if (!isUnsafe(code)) continue;
+        if (i > from) chunks.push(text.slice(from, i));
+        chunks.push(escapeUnit(code));
+        from = i + 1;
+    }
+
+    chunks.push(text.slice(from));
+    return chunks.join("");
+}
+
+/**
+ * Converts any value to a string without ever throwing.
+ *
+ * @param value - The value to convert
+ * @returns The string form of the value, or a marker when it cannot be converted
+ */
+export function toText(value: unknown): string {
+    try {
+        return String(value);
+    } catch {
+        return "[unprintable]";
+    }
+}

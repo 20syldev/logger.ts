@@ -1,5 +1,6 @@
 import type { LogEntry, ThemeColors, ThemeIcons, Theme, CustomTheme, TimeFormat } from "./types.js";
 import { reset, ansi } from "./ansi.js";
+import { escapeText, toText } from "./sanitize.js";
 import { getTimestampValue } from "./timestamp.js";
 
 // ── Theme presets ──
@@ -137,6 +138,7 @@ export function formatTime(entry: LogEntry, timeFormat: TimeFormat = "time"): st
     const ts = getTimestampValue(entry);
     if (!ts) return "";
     const d = new Date(ts);
+    if (Number.isNaN(d.getTime())) return "";
 
     if (typeof timeFormat === "function") return timeFormat(d);
 
@@ -182,7 +184,7 @@ export function formatTime(entry: LogEntry, timeFormat: TimeFormat = "time"): st
 export function findField(entry: LogEntry, names: string[]): string {
     for (const name of names) {
         for (const key of Object.keys(entry)) {
-            if (key.toLowerCase() === name) return String(entry[key]);
+            if (key.toLowerCase() === name) return toText(entry[key]);
         }
     }
     return "";
@@ -190,6 +192,9 @@ export function findField(entry: LogEntry, names: string[]): string {
 
 /**
  * Formats a log entry into a styled terminal string using the given theme.
+ *
+ * Values are escaped and substituted in a single pass, so none can add a line, a color or a
+ * placeholder, while the output of a time format function is printed as it is.
  *
  * @param entry - The log entry to format
  * @param theme - The theme defining format, colors, and icons
@@ -206,13 +211,14 @@ export function formatEntry(
     const { format, colors, icons } = theme;
     const c = (color: string | undefined, text: string): string =>
         colors && color && text ? `${color}${text}${reset}` : text;
+    const field = (names: string[]): string => escapeText(findField(entry, names));
 
-    const time = formatTime(entry, timeFormat);
-    const level = findField(entry, ["level"]);
-    const method = findField(entry, ["method", "httpmethod", "http_method", "verb"]);
-    const url = findField(entry, ["url", "path", "endpoint", "route", "uri"]);
-    const status = findField(entry, ["status", "statuscode", "status_code", "code"]);
-    const duration = findField(entry, [
+    const time = toText(formatTime(entry, timeFormat));
+    const level = field(["level"]);
+    const method = field(["method", "httpmethod", "http_method", "verb"]);
+    const url = field(["url", "path", "endpoint", "route", "uri"]);
+    const status = field(["status", "statuscode", "status_code", "code"]);
+    const duration = field([
         "duration",
         "elapsed",
         "latency",
@@ -222,17 +228,20 @@ export function formatEntry(
     ]);
     const icon = getStatusIcon(status, icons);
 
-    let line = format
-        .replace("{time}", c(colors?.timestamp, time))
-        .replace("{level}", c(getLevelColor(level, colors), level ? level.toUpperCase() : ""))
-        .replace("{method}", c(colors?.method, method))
-        .replace("{url}", c(colors?.url, url))
-        .replace("{status}", c(getStatusColor(status, colors), status))
-        .replace("{duration}", c(colors?.duration, duration))
-        .replace("{icon}", c(getStatusColor(status, colors), icon));
+    const values = new Map<string, string>([
+        ["time", c(colors?.timestamp, time)],
+        ["level", c(getLevelColor(level, colors), level ? level.toUpperCase() : "")],
+        ["method", c(colors?.method, method)],
+        ["url", c(colors?.url, url)],
+        ["status", c(getStatusColor(status, colors), status)],
+        ["duration", c(colors?.duration, duration)],
+        ["icon", c(getStatusColor(status, colors), icon)],
+    ]);
+
+    let line = format.replace(/\{(\w+)\}/g, (match, name: string) => values.get(name) ?? match);
 
     if (groupName) {
-        line = `${c(colors?.group, `[${groupName}]`)} ${line}`;
+        line = `${c(colors?.group, `[${escapeText(toText(groupName))}]`)} ${line}`;
     }
 
     return line.replace(/ {2,}/g, " ").trim();

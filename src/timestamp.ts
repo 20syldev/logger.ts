@@ -34,7 +34,13 @@ export function getTimestampValue(entry: LogEntry): number {
     for (const key of Object.keys(entry)) {
         if (timestampKeys.includes(key.toLowerCase())) {
             const val = entry[key];
-            return typeof val === "number" ? val : new Date(val as string).getTime();
+            const ts =
+                typeof val === "number"
+                    ? val
+                    : typeof val === "string" || val instanceof Date
+                      ? new Date(val).getTime()
+                      : NaN;
+            return Number.isFinite(ts) ? ts : 0;
         }
     }
     return 0;
