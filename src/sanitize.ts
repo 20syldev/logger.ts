@@ -1,3 +1,5 @@
+import type { LogEntry } from "./types.js";
+
 /**
  * Tells whether a UTF-16 code unit must never reach a terminal or a log reader as is.
  *
@@ -98,4 +100,107 @@ export function toText(value: unknown): string {
     } catch {
         return "[unprintable]";
     }
+}
+
+const MAX_DEPTH = 128;
+
+/**
+ * Copies a value into plain data that holds no control character.
+ *
+ * Objects are read as `JSON.stringify` reads them, or through a custom `toString` when they have
+ * no key, and a loop, an excessive depth or an unreadable value becomes a marker.
+ *
+ * @param value - The value to copy
+ * @param ancestors - The objects being copied, used to spot loops
+ * @param depth - The nesting depth of the value
+ * @returns The copy, which shares no object with the original
+ */
+function sanitizeValue(
+    value: unknown,
+    ancestors: Set<object> = new Set(),
+    depth: number = 0,
+): unknown {
+    if (typeof value === "string") return escapeText(value);
+    if (typeof value === "bigint") return value.toString();
+    if (typeof value === "function") return "[function]";
+    if (typeof value === "symbol") return escapeText(toText(value));
+    if (typeof value !== "object" || value === null) return value;
+
+    let added = false;
+
+    try {
+        if (value instanceof Date) return new Date(value.getTime());
+        if (ancestors.has(value)) return "[circular]";
+        if (depth >= MAX_DEPTH) return "[too deep]";
+
+        ancestors.add(value);
+        added = true;
+
+        const toJSON = (value as { toJSON?: unknown }).toJSON;
+
+        if (typeof toJSON === "function") {
+            const json: unknown = toJSON.call(value);
+            if (json !== value) return sanitizeValue(json, ancestors, depth + 1);
+        }
+
+        if (value instanceof ArrayBuffer || ArrayBuffer.isView(value)) {
+            return `[${value.constructor.name} ${value.byteLength} bytes]`;
+        }
+
+        if (Array.isArray(value)) {
+            return value.map((item) => sanitizeValue(item, ancestors, depth + 1));
+        }
+
+        const keys = Object.keys(value);
+        const proto = Object.getPrototypeOf(value);
+
+        if (
+            keys.length === 0 &&
+            proto !== Object.prototype &&
+            proto !== null &&
+            (value as object).toString !== Object.prototype.toString
+        ) {
+            return escapeText(toText(value));
+        }
+
+        const out: Record<string, unknown> = {};
+
+        for (const key of keys) {
+            let item: unknown;
+
+            try {
+                item = (value as Record<string, unknown>)[key];
+            } catch {
+                item = "[unreadable]";
+            }
+
+            // Defined rather than assigned, so that a key such as __proto__ stays an ordinary key
+            Object.defineProperty(out, escapeText(key), {
+                value: sanitizeValue(item, ancestors, depth + 1),
+                enumerable: true,
+                writable: true,
+                configurable: true,
+            });
+        }
+
+        return out;
+    } catch {
+        return "[unreadable]";
+    } finally {
+        if (added) ancestors.delete(value);
+    }
+}
+
+/**
+ * Copies a log entry into plain data that holds no control character.
+ *
+ * @param entry - The entry to copy
+ * @returns A new entry, safe to store and to print
+ */
+export function sanitizeEntry(entry: LogEntry): LogEntry {
+    const copy = sanitizeValue(entry);
+
+    return copy && typeof copy === "object" && !Array.isArray(copy)
+        ? (copy as LogEntry)
+        : { message: toText(copy) };
 }

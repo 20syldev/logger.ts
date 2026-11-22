@@ -10,3 +10,15 @@ export const LEVEL_PRIORITY: Record<string, number> = {
     warn: 2,
     error: 3,
 };
+
+/**
+ * Looks up the priority of a level, ignoring anything inherited from `Object.prototype`.
+ *
+ * @param level - The level name to look up
+ * @returns The priority of a known level, or `undefined` for any other value
+ */
+export function priorityOf(level: unknown): number | undefined {
+    return typeof level === "string" && Object.hasOwn(LEVEL_PRIORITY, level)
+        ? LEVEL_PRIORITY[level]
+        : undefined;
+}

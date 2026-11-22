@@ -62,7 +62,8 @@ export const themes: Record<string, Theme> = {
  */
 export function resolveTheme(theme: string | CustomTheme | false | undefined): Theme | null {
     if (theme === undefined || theme === false || theme === "") return null;
-    if (typeof theme === "string") return themes[theme] ?? themes.colored;
+    if (typeof theme === "string")
+        return Object.hasOwn(themes, theme) ? themes[theme] : themes.colored;
     return {
         format: theme.format ?? themes.colored.format,
         colors: theme.colors ? { ...defaultColors, ...theme.colors } : defaultColors,

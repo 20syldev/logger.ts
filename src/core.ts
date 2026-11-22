@@ -1,8 +1,8 @@
 import http from "node:http";
 import type { LogEntry, LoggerOptions, Logger, SubLogger, TimeFormat, Theme } from "./types.js";
-import type { LogLevel } from "./levels.js";
-import { LEVEL_PRIORITY } from "./levels.js";
+import { priorityOf } from "./levels.js";
 import { hasTimestamp } from "./timestamp.js";
+import { sanitizeEntry } from "./sanitize.js";
 import { resolveTheme, formatEntry } from "./themes.js";
 import { cleanByAge, sortLogs } from "./filters.js";
 import { createEventBus } from "./events.js";
@@ -23,7 +23,7 @@ export function createLogger(options: LoggerOptions = {}): Logger {
     const defaultSort = options.sort ?? "timestamp";
     const consolePrint = options.console ?? true;
     const maxAge = options.maxAge ?? null;
-    const minLevel: LogLevel = options.level ?? "debug";
+    const minPriority = priorityOf(options.level ?? "debug") ?? 0;
     const theme: Theme | null = resolveTheme(options.theme ?? "colored");
     const timeFormat: TimeFormat = options.timeFormat ?? "time";
 
@@ -44,13 +44,15 @@ export function createLogger(options: LoggerOptions = {}): Logger {
         if (!entry || typeof entry !== "object") return null;
 
         const entryLevel = typeof entry.level === "string" ? entry.level : "info";
-        if ((LEVEL_PRIORITY[entryLevel] ?? 1) < LEVEL_PRIORITY[minLevel]) return null;
+        if ((priorityOf(entryLevel) ?? 1) < minPriority) return null;
 
-        const record: LogEntry = hasTimestamp(entry)
+        const base: LogEntry = hasTimestamp(entry)
             ? { ...entry }
             : { timestamp: Date.now(), ...entry };
 
-        if (groupName) record._group = groupName;
+        if (groupName) base._group = groupName;
+
+        const record = sanitizeEntry(base);
 
         logs.push(record);
         cleanup();
@@ -97,7 +99,7 @@ export function createLogger(options: LoggerOptions = {}): Logger {
     }
 
     function print(entry: LogEntry): void {
-        if (theme) {
+        if (theme && entry && typeof entry === "object") {
             process.stdout.write(
                 formatEntry(entry, theme, entry?._group as string | undefined, timeFormat) + "\n",
             );
@@ -126,7 +128,7 @@ export function createLogger(options: LoggerOptions = {}): Logger {
             request: (req: http.IncomingMessage, res: http.ServerResponse, extras: LogEntry = {}) =>
                 log({ method: req.method, url: req.url, status: res.statusCode, ...extras }, name),
             print: (entry: LogEntry) => {
-                if (theme) {
+                if (theme && entry && typeof entry === "object") {
                     process.stdout.write(formatEntry(entry, theme, name, timeFormat) + "\n");
                 }
             },

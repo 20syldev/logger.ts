@@ -149,8 +149,8 @@ describe("console output keeps values as data", () => {
     });
 
     test("prints a value that cannot be turned into a string", () => {
-        const logger = plain();
-        const lines = capture(() => logger.log({ url: Object.create(null) }));
+        const logger = plain({ console: false });
+        const lines = capture(() => logger.print({ url: Object.create(null) }));
 
         assert.deepEqual(lines, [expectedLine("url", "[unprintable]")]);
     });

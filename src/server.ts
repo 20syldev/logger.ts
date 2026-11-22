@@ -1,6 +1,6 @@
 import http from "node:http";
 import type { LogEntry } from "./types.js";
-import { LEVEL_PRIORITY } from "./levels.js";
+import { priorityOf } from "./levels.js";
 import { sortLogs, filterLogs } from "./filters.js";
 
 // ── HTTP server ──
@@ -54,12 +54,10 @@ export function createServer(ctx: ServeContext, port: number = 3000): http.Serve
 
             let result = ctx.getLogs();
 
-            if (filters.level && filters.level in LEVEL_PRIORITY) {
-                const minPriority = LEVEL_PRIORITY[filters.level];
-                result = result.filter((entry) => {
-                    const p = LEVEL_PRIORITY[String(entry.level)] ?? 1;
-                    return p >= minPriority;
-                });
+            const minPriority = priorityOf(filters.level);
+
+            if (minPriority !== undefined) {
+                result = result.filter((entry) => (priorityOf(entry.level) ?? 1) >= minPriority);
                 delete filters.level;
             }
 
