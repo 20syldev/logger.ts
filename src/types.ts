@@ -65,6 +65,7 @@ export interface LoggerOptions {
     maxAge?: number | null;
     timeFormat?: TimeFormat;
     level?: LogLevel;
+    redact?: (entry: LogEntry) => LogEntry | null;
 }
 
 export interface SubLogger {

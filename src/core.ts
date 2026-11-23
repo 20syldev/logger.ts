@@ -2,7 +2,7 @@ import http from "node:http";
 import type { LogEntry, LoggerOptions, Logger, SubLogger, TimeFormat, Theme } from "./types.js";
 import { priorityOf } from "./levels.js";
 import { hasTimestamp } from "./timestamp.js";
-import { sanitizeEntry } from "./sanitize.js";
+import { sanitizeEntry, toText } from "./sanitize.js";
 import { resolveTheme, formatEntry } from "./themes.js";
 import { cleanByAge, sortLogs } from "./filters.js";
 import { createEventBus } from "./events.js";
@@ -26,6 +26,11 @@ export function createLogger(options: LoggerOptions = {}): Logger {
     const minPriority = priorityOf(options.level ?? "debug") ?? 0;
     const theme: Theme | null = resolveTheme(options.theme ?? "colored");
     const timeFormat: TimeFormat = options.timeFormat ?? "time";
+    const redact = options.redact;
+
+    if (redact !== undefined && typeof redact !== "function") {
+        throw new TypeError("redact must be a function");
+    }
 
     let logs: LogEntry[] = [];
     const { on, off, emit } = createEventBus();
@@ -40,6 +45,25 @@ export function createLogger(options: LoggerOptions = {}): Logger {
 
     // ── Core ──
 
+    function applyRedact(entry: LogEntry): LogEntry | null {
+        if (!redact) return entry;
+
+        const result = redact(entry);
+        if (result === null) return null;
+
+        if (!result || typeof result !== "object" || Array.isArray(result)) {
+            throw new TypeError("redact must return an entry or null");
+        }
+
+        return result;
+    }
+
+    function write(entry: LogEntry, groupName?: string): void {
+        if (theme) {
+            process.stdout.write(formatEntry(entry, theme, groupName, timeFormat) + "\n");
+        }
+    }
+
     function log(entry: LogEntry, groupName?: string): LogEntry | null {
         if (!entry || typeof entry !== "object") return null;
 
@@ -52,7 +76,11 @@ export function createLogger(options: LoggerOptions = {}): Logger {
 
         if (groupName) base._group = groupName;
 
-        const record = sanitizeEntry(base);
+        const redacted = applyRedact(base);
+        if (!redacted) return null;
+
+        const clean = sanitizeEntry(redacted);
+        const record = hasTimestamp(clean) ? clean : { timestamp: Date.now(), ...clean };
 
         logs.push(record);
         cleanup();
@@ -61,8 +89,8 @@ export function createLogger(options: LoggerOptions = {}): Logger {
             logs = logs.slice(-maxEntries);
         }
 
-        if (consolePrint && theme) {
-            process.stdout.write(formatEntry(record, theme, groupName, timeFormat) + "\n");
+        if (consolePrint) {
+            write(record, groupName ? toText(record._group ?? groupName) : undefined);
         }
 
         emit("log", record);
@@ -98,12 +126,13 @@ export function createLogger(options: LoggerOptions = {}): Logger {
         });
     }
 
-    function print(entry: LogEntry): void {
-        if (theme && entry && typeof entry === "object") {
-            process.stdout.write(
-                formatEntry(entry, theme, entry?._group as string | undefined, timeFormat) + "\n",
-            );
-        }
+    function print(entry: LogEntry, groupName?: string): void {
+        if (!theme || !entry || typeof entry !== "object") return;
+
+        const shown = applyRedact({ ...entry });
+        if (!shown) return;
+
+        write(shown, groupName ?? (shown._group as string | undefined));
     }
 
     function entries(): LogEntry[] {
@@ -127,11 +156,7 @@ export function createLogger(options: LoggerOptions = {}): Logger {
             error: (entry: LogEntry) => error(entry, name),
             request: (req: http.IncomingMessage, res: http.ServerResponse, extras: LogEntry = {}) =>
                 log({ method: req.method, url: req.url, status: res.statusCode, ...extras }, name),
-            print: (entry: LogEntry) => {
-                if (theme && entry && typeof entry === "object") {
-                    process.stdout.write(formatEntry(entry, theme, name, timeFormat) + "\n");
-                }
-            },
+            print: (entry: LogEntry) => print(entry, name),
         };
     }
 
@@ -150,5 +175,19 @@ export function createLogger(options: LoggerOptions = {}): Logger {
         );
     }
 
-    return { log, debug, info, warn, error, request, print, entries, clear, serve, group, on, off };
+    return {
+        log,
+        debug,
+        info,
+        warn,
+        error,
+        request,
+        print: (entry: LogEntry) => print(entry),
+        entries,
+        clear,
+        serve,
+        group,
+        on,
+        off,
+    };
 }
