@@ -1,6 +1,14 @@
 import http from "node:http";
-import type { LogEntry, LoggerOptions, Logger, SubLogger, TimeFormat, Theme } from "./types.js";
-import { priorityOf } from "./levels.js";
+import type {
+    LogEntry,
+    EntriesOptions,
+    LoggerOptions,
+    Logger,
+    SubLogger,
+    TimeFormat,
+    Theme,
+} from "./types.js";
+import { LOG_LEVELS, priorityOf } from "./levels.js";
 import { createBuffer, toCapacity } from "./buffer.js";
 import { getTimestampValue, hasTimestamp } from "./timestamp.js";
 import { sanitizeEntry, toText } from "./sanitize.js";
@@ -169,9 +177,35 @@ export function createLogger(options: LoggerOptions = {}): Logger {
         write(shown, groupName ?? (shown._group as string | undefined));
     }
 
-    function entries(): LogEntry[] {
+    function entries(query: EntriesOptions = {}): LogEntry[] {
+        const { level, limit, since } = query ?? {};
+        const minPriority = level === undefined ? undefined : priorityOf(level);
+        const from = since instanceof Date ? since.getTime() : since;
+
+        if (level !== undefined && minPriority === undefined) {
+            throw new RangeError(`level must be one of ${LOG_LEVELS.join(", ")}`);
+        }
+
+        if (limit !== undefined && (!Number.isInteger(limit) || limit < 1)) {
+            throw new RangeError("limit must be an integer of 1 or more");
+        }
+
+        if (from !== undefined && !Number.isFinite(from)) {
+            throw new RangeError("since must be a date or a finite number of milliseconds");
+        }
+
         cleanup();
-        return sortLogs(buffer.toArray(), defaultSort, defaultOrder);
+
+        const keep =
+            minPriority === undefined && from === undefined
+                ? undefined
+                : (entry: LogEntry): boolean =>
+                      (minPriority === undefined ||
+                          (priorityOf(entry.level) ?? 1) >= minPriority) &&
+                      (from === undefined || getTimestampValue(entry) >= from);
+
+        const sorted = sortLogs(buffer.toArray(keep), defaultSort, defaultOrder);
+        return limit === undefined ? sorted : sorted.slice(0, limit);
     }
 
     function clear(): void {

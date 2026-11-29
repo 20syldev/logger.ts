@@ -2,6 +2,7 @@
 
 export type {
     LogEntry,
+    EntriesOptions,
     ThemeColors,
     ThemeIcons,
     Theme,

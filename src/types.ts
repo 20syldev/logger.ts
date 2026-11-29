@@ -69,6 +69,12 @@ export interface LoggerOptions {
     now?: () => number;
 }
 
+export interface EntriesOptions {
+    level?: LogLevel;
+    limit?: number;
+    since?: number | Date;
+}
+
 export interface SubLogger {
     log: (entry: LogEntry) => LogEntry | null;
     debug: (entry: LogEntry) => LogEntry | null;
@@ -84,7 +90,7 @@ export interface SubLogger {
 }
 
 export interface Logger extends SubLogger {
-    entries: () => LogEntry[];
+    entries: (options?: EntriesOptions) => LogEntry[];
     readonly size: number;
     clear: () => void;
     serve: (port?: number) => http.Server;
