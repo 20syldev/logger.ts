@@ -1,22 +1,4 @@
 import type { LogEntry } from "./types.js";
-import { getTimestampValue } from "./timestamp.js";
-
-// ── TTL cleanup ──
-
-/**
- * Removes entries older than the given TTL.
- *
- * @param logs - The log entries to filter
- * @param maxAge - Maximum age in seconds
- * @returns Entries that are still within the TTL window
- */
-export function cleanByAge(logs: LogEntry[], maxAge: number): LogEntry[] {
-    const cutoff = Date.now() - maxAge * 1000;
-    return logs.filter((entry) => {
-        const ts = getTimestampValue(entry);
-        return ts >= cutoff;
-    });
-}
 
 // ── Sorting & filtering ──
 

@@ -71,6 +71,7 @@ export function createServer(ctx: ServeContext, port: number = 3000): http.Serve
         }
 
         if (req.method === "GET" && url.pathname === "/health") {
+            ctx.cleanup();
             res.writeHead(200, { ...corsHeaders, "Content-Type": "application/json" });
             res.end(JSON.stringify({ ok: true, count: ctx.getLogs().length }));
             return;

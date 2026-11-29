@@ -1,14 +1,13 @@
 import http from "node:http";
 import type { LogEntry, LoggerOptions, Logger, SubLogger, TimeFormat, Theme } from "./types.js";
 import { priorityOf } from "./levels.js";
-import { hasTimestamp } from "./timestamp.js";
+import { createBuffer, toCapacity } from "./buffer.js";
+import { getTimestampValue, hasTimestamp } from "./timestamp.js";
 import { sanitizeEntry, toText } from "./sanitize.js";
 import { resolveTheme, formatEntry } from "./themes.js";
-import { cleanByAge, sortLogs } from "./filters.js";
+import { sortLogs } from "./filters.js";
 import { createEventBus } from "./events.js";
 import { createServer } from "./server.js";
-
-// ── Main export ──
 
 /**
  * Creates a new logger instance with the given options.
@@ -17,7 +16,7 @@ import { createServer } from "./server.js";
  * @returns A fully configured {@link Logger} instance
  */
 export function createLogger(options: LoggerOptions = {}): Logger {
-    const maxEntries = options.maxEntries ?? 1000;
+    const maxEntries = toCapacity(options.maxEntries, 1000);
     const cors = options.cors ?? "*";
     const defaultOrder = options.order ?? "asc";
     const defaultSort = options.sort ?? "timestamp";
@@ -27,20 +26,53 @@ export function createLogger(options: LoggerOptions = {}): Logger {
     const theme: Theme | null = resolveTheme(options.theme ?? "colored");
     const timeFormat: TimeFormat = options.timeFormat ?? "time";
     const redact = options.redact;
+    const now = options.now ?? (() => Date.now());
 
     if (redact !== undefined && typeof redact !== "function") {
         throw new TypeError("redact must be a function");
     }
 
-    let logs: LogEntry[] = [];
+    if (typeof now !== "function") {
+        throw new TypeError("now must be a function");
+    }
+
+    const buffer = createBuffer<LogEntry>(maxEntries);
     const { on, off, emit } = createEventBus();
+
+    let ordered = true;
+    let lastStamp = -Infinity;
+    let minStamp = Infinity;
 
     // ── TTL cleanup ──
 
-    function cleanup(): void {
-        if (maxAge) {
-            logs = cleanByAge(logs, maxAge);
+    function reset(): void {
+        ordered = true;
+        lastStamp = -Infinity;
+        minStamp = Infinity;
+    }
+
+    function track(stamp: number): void {
+        if (stamp < lastStamp) ordered = false;
+        if (stamp < minStamp) minStamp = stamp;
+        lastStamp = stamp;
+    }
+
+    function cleanup(time: number = now()): void {
+        if (!maxAge || buffer.size === 0) return;
+
+        const cutoff = time - maxAge * 1000;
+
+        if (ordered) {
+            while (buffer.size > 0 && getTimestampValue(buffer.at(0)) < cutoff) buffer.shift();
+            return;
         }
+
+        if (minStamp >= cutoff) return;
+
+        buffer.retain((entry) => getTimestampValue(entry) >= cutoff);
+        reset();
+
+        for (let i = 0; i < buffer.size; i++) track(getTimestampValue(buffer.at(i)));
     }
 
     // ── Core ──
@@ -70,9 +102,7 @@ export function createLogger(options: LoggerOptions = {}): Logger {
         const entryLevel = typeof entry.level === "string" ? entry.level : "info";
         if ((priorityOf(entryLevel) ?? 1) < minPriority) return null;
 
-        const base: LogEntry = hasTimestamp(entry)
-            ? { ...entry }
-            : { timestamp: Date.now(), ...entry };
+        const base: LogEntry = hasTimestamp(entry) ? { ...entry } : { timestamp: now(), ...entry };
 
         if (groupName) base._group = groupName;
 
@@ -80,13 +110,17 @@ export function createLogger(options: LoggerOptions = {}): Logger {
         if (!redacted) return null;
 
         const clean = sanitizeEntry(redacted);
-        const record = hasTimestamp(clean) ? clean : { timestamp: Date.now(), ...clean };
+        const record = hasTimestamp(clean) ? clean : { timestamp: now(), ...clean };
 
-        logs.push(record);
-        cleanup();
+        const time = maxAge ? now() : 0;
+        const stamp = getTimestampValue(record);
 
-        if (logs.length > maxEntries) {
-            logs = logs.slice(-maxEntries);
+        cleanup(time);
+
+        if (!maxAge || stamp >= time - maxAge * 1000) {
+            if (buffer.size === 0) reset();
+            track(stamp);
+            buffer.push(record);
         }
 
         if (consolePrint) {
@@ -137,11 +171,12 @@ export function createLogger(options: LoggerOptions = {}): Logger {
 
     function entries(): LogEntry[] {
         cleanup();
-        return sortLogs([...logs], defaultSort, defaultOrder);
+        return sortLogs(buffer.toArray(), defaultSort, defaultOrder);
     }
 
     function clear(): void {
-        logs = [];
+        buffer.clear();
+        reset();
         emit("clear");
     }
 
@@ -165,7 +200,7 @@ export function createLogger(options: LoggerOptions = {}): Logger {
     function serve(port: number = 3000): http.Server {
         return createServer(
             {
-                getLogs: () => [...logs],
+                getLogs: () => buffer.toArray(),
                 cleanup,
                 defaultSort,
                 defaultOrder,
@@ -184,6 +219,10 @@ export function createLogger(options: LoggerOptions = {}): Logger {
         request,
         print: (entry: LogEntry) => print(entry),
         entries,
+        get size() {
+            cleanup();
+            return buffer.size;
+        },
         clear,
         serve,
         group,

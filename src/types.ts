@@ -66,6 +66,7 @@ export interface LoggerOptions {
     timeFormat?: TimeFormat;
     level?: LogLevel;
     redact?: (entry: LogEntry) => LogEntry | null;
+    now?: () => number;
 }
 
 export interface SubLogger {
@@ -84,6 +85,7 @@ export interface SubLogger {
 
 export interface Logger extends SubLogger {
     entries: () => LogEntry[];
+    readonly size: number;
     clear: () => void;
     serve: (port?: number) => http.Server;
     group: (name: string) => SubLogger;
