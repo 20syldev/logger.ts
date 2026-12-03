@@ -1,4 +1,4 @@
-import http from "node:http";
+import type http from "node:http";
 import type {
     LogEntry,
     EntriesOptions,
@@ -15,7 +15,9 @@ import { sanitizeEntry, toText } from "./sanitize.js";
 import { resolveTheme, formatEntry } from "./themes.js";
 import { sortLogs } from "./filters.js";
 import { createEventBus } from "./events.js";
+import { setContext } from "./context.js";
 import { createServer } from "./server.js";
+import type { ServeContext } from "./server.js";
 
 /**
  * Creates a new logger instance with the given options.
@@ -231,20 +233,19 @@ export function createLogger(options: LoggerOptions = {}): Logger {
 
     // ── HTTP server ──
 
+    const context: ServeContext = {
+        getLogs: () => buffer.toArray(),
+        cleanup,
+        defaultSort,
+        defaultOrder,
+        cors,
+    };
+
     function serve(port: number = 3000): http.Server {
-        return createServer(
-            {
-                getLogs: () => buffer.toArray(),
-                cleanup,
-                defaultSort,
-                defaultOrder,
-                cors,
-            },
-            port,
-        );
+        return createServer(context, port);
     }
 
-    return {
+    const logger: Logger = {
         log,
         debug,
         info,
@@ -263,4 +264,7 @@ export function createLogger(options: LoggerOptions = {}): Logger {
         on,
         off,
     };
+
+    setContext(logger, context);
+    return logger;
 }
