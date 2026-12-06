@@ -1,4 +1,5 @@
 import type { LogEntry } from "./types.js";
+import { toText } from "./sanitize.js";
 
 // ── Sorting & filtering ──
 
@@ -19,7 +20,7 @@ export function sortLogs(logs: LogEntry[], sort: string, order: "asc" | "desc"):
         if (aVal === undefined) return 1;
         if (bVal === undefined) return -1;
         if (typeof aVal === "number" && typeof bVal === "number") return aVal - bVal;
-        return String(aVal).localeCompare(String(bVal));
+        return toText(aVal).localeCompare(toText(bVal));
     });
     return order === "desc" ? sorted.reverse() : sorted;
 }
@@ -34,6 +35,6 @@ export function sortLogs(logs: LogEntry[], sort: string, order: "asc" | "desc"):
 export function filterLogs(logs: LogEntry[], filters: Record<string, string>): LogEntry[] {
     if (Object.keys(filters).length === 0) return [...logs];
     return logs.filter((entry) =>
-        Object.entries(filters).every(([key, value]) => String(entry[key]) === value),
+        Object.entries(filters).every(([key, value]) => toText(entry[key]) === value),
     );
 }

@@ -204,3 +204,17 @@ export function sanitizeEntry(entry: LogEntry): LogEntry {
         ? (copy as LogEntry)
         : { message: toText(copy) };
 }
+
+/**
+ * Makes a shallow copy of an entry, without ever throwing on a value that cannot be read.
+ *
+ * @param entry - The entry to copy
+ * @returns A shallow copy, or an entry that tells the original could not be read
+ */
+export function copyEntry(entry: LogEntry): LogEntry {
+    try {
+        return { ...entry };
+    } catch {
+        return { message: "[unreadable entry]" };
+    }
+}

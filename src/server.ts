@@ -41,7 +41,7 @@ export function createHandler(
         "Access-Control-Allow-Headers": "Content-Type",
     };
 
-    return (req, res) => {
+    const handle = (req: http.IncomingMessage, res: http.ServerResponse): void => {
         if (req.method === "OPTIONS") {
             res.writeHead(204, corsHeaders);
             res.end();
@@ -101,6 +101,15 @@ export function createHandler(
 
         res.writeHead(404, corsHeaders);
         res.end();
+    };
+
+    return (req, res) => {
+        try {
+            handle(req, res);
+        } catch {
+            if (!res.headersSent) res.writeHead(500, corsHeaders);
+            res.end();
+        }
     };
 }
 

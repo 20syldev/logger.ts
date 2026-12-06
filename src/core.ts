@@ -11,7 +11,7 @@ import type {
 import { LOG_LEVELS, priorityOf } from "./levels.js";
 import { createBuffer, toCapacity } from "./buffer.js";
 import { getTimestampValue, hasTimestamp } from "./timestamp.js";
-import { sanitizeEntry, toText } from "./sanitize.js";
+import { copyEntry, escapeText, sanitizeEntry, toText } from "./sanitize.js";
 import { resolveTheme, formatEntry } from "./themes.js";
 import { sortLogs } from "./filters.js";
 import { createEventBus } from "./events.js";
@@ -109,10 +109,12 @@ export function createLogger(options: LoggerOptions = {}): Logger {
     function log(entry: LogEntry, groupName?: string): LogEntry | null {
         if (!entry || typeof entry !== "object") return null;
 
-        const entryLevel = typeof entry.level === "string" ? entry.level : "info";
+        const copy = copyEntry(entry);
+
+        const entryLevel = typeof copy.level === "string" ? copy.level : "info";
         if ((priorityOf(entryLevel) ?? 1) < minPriority) return null;
 
-        const base: LogEntry = hasTimestamp(entry) ? { ...entry } : { timestamp: now(), ...entry };
+        const base: LogEntry = hasTimestamp(copy) ? copy : { timestamp: now(), ...copy };
 
         if (groupName) base._group = groupName;
 
@@ -142,19 +144,19 @@ export function createLogger(options: LoggerOptions = {}): Logger {
     }
 
     function debug(entry: LogEntry, groupName?: string): LogEntry | null {
-        return log({ level: "debug", ...entry }, groupName);
+        return log({ level: "debug", ...copyEntry(entry) }, groupName);
     }
 
     function info(entry: LogEntry, groupName?: string): LogEntry | null {
-        return log({ level: "info", ...entry }, groupName);
+        return log({ level: "info", ...copyEntry(entry) }, groupName);
     }
 
     function warn(entry: LogEntry, groupName?: string): LogEntry | null {
-        return log({ level: "warn", ...entry }, groupName);
+        return log({ level: "warn", ...copyEntry(entry) }, groupName);
     }
 
     function error(entry: LogEntry, groupName?: string): LogEntry | null {
-        return log({ level: "error", ...entry }, groupName);
+        return log({ level: "error", ...copyEntry(entry) }, groupName);
     }
 
     function request(
@@ -173,7 +175,7 @@ export function createLogger(options: LoggerOptions = {}): Logger {
     function print(entry: LogEntry, groupName?: string): void {
         if (!theme || !entry || typeof entry !== "object") return;
 
-        const shown = applyRedact({ ...entry });
+        const shown = applyRedact(copyEntry(entry));
         if (!shown) return;
 
         write(shown, groupName ?? (shown._group as string | undefined));
@@ -219,15 +221,17 @@ export function createLogger(options: LoggerOptions = {}): Logger {
     // ── Groups ──
 
     function group(name: string): SubLogger {
+        const label = escapeText(toText(name));
+
         return {
-            log: (entry: LogEntry) => log(entry, name),
-            debug: (entry: LogEntry) => debug(entry, name),
-            info: (entry: LogEntry) => info(entry, name),
-            warn: (entry: LogEntry) => warn(entry, name),
-            error: (entry: LogEntry) => error(entry, name),
+            log: (entry: LogEntry) => log(entry, label),
+            debug: (entry: LogEntry) => debug(entry, label),
+            info: (entry: LogEntry) => info(entry, label),
+            warn: (entry: LogEntry) => warn(entry, label),
+            error: (entry: LogEntry) => error(entry, label),
             request: (req: http.IncomingMessage, res: http.ServerResponse, extras: LogEntry = {}) =>
-                log({ method: req.method, url: req.url, status: res.statusCode, ...extras }, name),
-            print: (entry: LogEntry) => print(entry, name),
+                log({ method: req.method, url: req.url, status: res.statusCode, ...extras }, label),
+            print: (entry: LogEntry) => print(entry, label),
         };
     }
 
