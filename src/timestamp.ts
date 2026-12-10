@@ -1,7 +1,5 @@
 import type { LogEntry } from "./types.js";
 
-// ── Timestamp detection ──
-
 export const timestampKeys: string[] = [
     "timestamp",
     "time",

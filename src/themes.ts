@@ -3,8 +3,6 @@ import { reset, ansi } from "./ansi.js";
 import { escapeText, toText } from "./sanitize.js";
 import { getTimestampValue } from "./timestamp.js";
 
-// ── Theme presets ──
-
 export const defaultIcons: ThemeIcons = {
     success: "\u2713",
     redirect: "\u21bb",

@@ -1,5 +1,3 @@
-// ── Log levels ──
-
 export type LogLevel = "debug" | "info" | "warn" | "error";
 
 export const LOG_LEVELS = ["debug", "info", "warn", "error"] as const;

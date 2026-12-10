@@ -1,5 +1,3 @@
-// ── Barrel re-export ──
-
 export type {
     LogEntry,
     EntriesOptions,

@@ -1,8 +1,6 @@
 import type { LogEntry } from "./types.js";
 import { toText } from "./sanitize.js";
 
-// ── Sorting & filtering ──
-
 /**
  * Sorts log entries by a given field and order.
  *

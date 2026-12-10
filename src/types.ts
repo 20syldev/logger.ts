@@ -1,8 +1,6 @@
 import type http from "node:http";
 import type { LogLevel } from "./levels.js";
 
-// ── Types ──
-
 export type LogEntry = Record<string, unknown>;
 
 export interface ThemeColors {

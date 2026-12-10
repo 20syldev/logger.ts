@@ -4,8 +4,6 @@ import type { LogEntry } from "./types.js";
 import { priorityOf } from "./levels.js";
 import { sortLogs, filterLogs } from "./filters.js";
 
-// ── HTTP server ──
-
 export interface ServeContext {
     getLogs(): LogEntry[];
     cleanup(): void;

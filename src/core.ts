@@ -53,8 +53,6 @@ export function createLogger(options: LoggerOptions = {}): Logger {
     let lastStamp = -Infinity;
     let minStamp = Infinity;
 
-    // ── TTL cleanup ──
-
     function reset(): void {
         ordered = true;
         lastStamp = -Infinity;
@@ -84,8 +82,6 @@ export function createLogger(options: LoggerOptions = {}): Logger {
 
         for (let i = 0; i < buffer.size; i++) track(getTimestampValue(buffer.at(i)));
     }
-
-    // ── Core ──
 
     function applyRedact(entry: LogEntry): LogEntry | null {
         if (!redact) return entry;
@@ -218,8 +214,6 @@ export function createLogger(options: LoggerOptions = {}): Logger {
         emit("clear");
     }
 
-    // ── Groups ──
-
     function group(name: string): SubLogger {
         const label = escapeText(toText(name));
 
@@ -234,8 +228,6 @@ export function createLogger(options: LoggerOptions = {}): Logger {
             print: (entry: LogEntry) => print(entry, label),
         };
     }
-
-    // ── HTTP server ──
 
     const context: ServeContext = {
         getLogs: () => buffer.toArray(),
