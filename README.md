@@ -62,6 +62,80 @@ logger.error({ url: "/boom" }); // → stored
 The `detailed` theme prints the level; any custom theme can use the `{level}`
 placeholder, coloured through `levelDebug`, `levelInfo`, `levelWarn` and `levelError`.
 
+### Read the entries
+
+```js
+logger.entries(); // Every entry, sorted and without the expired ones
+logger.entries({ level: "warn" }); // `warn` and `error`
+logger.entries({ since: Date.now() - 60_000 }); // The last minute
+logger.entries({ level: "info", since: new Date("2026-01-01"), limit: 20 });
+
+logger.size; // How many entries are stored, without copying them
+```
+
+- `level` is a minimum, as for the `level` option of the logger
+- `since` is a time in milliseconds or a `Date`, and keeps the entries stamped at that time or later
+- `limit` keeps the first entries of the sorted result, so use `order: "desc"` to get the latest ones
+- A value that makes no sense throws a `RangeError`
+
+`size` follows the same rules as `entries()`: an entry that expired is not counted.
+
+### Values are data
+
+An entry comes from the outside, a URL or a header for instance, so the logger never lets a
+value act on its own. Whatever the value holds, it can neither add a line, nor paint the
+terminal, nor reach into the theme.
+
+- Control characters are escaped: a line break becomes `\n`, and an ANSI escape sequence becomes
+  `\x1b[31m`, in the console and in the stored entries, for the values and for the keys
+- The `{placeholder}` of a theme are filled in a single pass, and a value is never read again: a
+  `url` that holds `{level}` prints `{level}`
+- The stored entries are plain data, copied from the entry the way `JSON.stringify` reads it: an
+  object with a `toJSON` (a `URL`, a `Buffer`) is stored as what it returns, an object with only a
+  `toString` (an `Error`) as its string, a function as `"[function]"`, a `bigint` as a string, and
+  typed arrays as a size such as `"[Uint8Array 2 bytes]"`
+- A loop becomes `"[circular]"`, a nesting past 128 levels becomes `"[too deep]"`, and a value that
+  cannot be read, a throwing getter for instance, becomes `"[unreadable]"`: logging never throws
+- A level is only looked up in the four levels, so a `level` such as `"constructor"` counts as `info`
+
+The tag characters, the invisible formatting characters and the bidirectional controls are
+escaped too, while text, emoji and joiners are left alone.
+
+Backslashes are left as they are, and so are braces: only the characters that a terminal or a
+log reader would act on are changed. The stored entries are the ones that `log()` returns, that
+`entries()` returns and that the `log` event gives, so leave their `timestamp` alone.
+
+### Redact an entry
+
+`redact` is called with each entry, before it is stored, printed and emitted. Return the entry
+to keep, or `null` to drop it.
+
+```js
+const logger = createLogger({
+    redact: (entry) => ({ ...entry, url: redactQuery(String(entry.url)) }),
+});
+```
+
+- It is also applied to what `print()` shows
+- It does not run for an entry that the minimum level drops
+- Whatever it returns is escaped afterwards, so it can decode a value without risk
+- It sees the `timestamp` and the `_group`, and it may change the entry it was given
+- Mutate the top level only, and return a new object for a nested value, which the caller still owns
+- A result that is neither an entry nor `null` throws a `TypeError`, and so does an error of the
+  function: the entry is then neither stored nor printed
+
+### Clock
+
+```js
+let time = 0;
+const logger = createLogger({ maxAge: 10, now: () => time });
+```
+
+`now` gives the time in milliseconds, for the timestamp of the entries and for `maxAge`, and it
+defaults to `Date.now` read at each call. The logger starts no timer: the expired entries leave
+before each insert and when you read, with `entries()`, `size` or the server, and an entry that is
+already expired when you log it is printed and emitted but not stored.
+
 ### Log from Node.js request/response
 
 ```js
@@ -79,9 +153,19 @@ http.createServer((req, res) => {
 ### Serve logs as JSON API
 
 ```js
-logger.serve(3000);
+import { createLogger } from "@20syldev/logger.ts";
+import { serve } from "@20syldev/logger.ts/serve";
+
+const logger = createLogger();
+
+serve(logger, 3000);
 // → http://127.0.0.1:3000 returns JSON array of logs
 ```
+
+The server lives in its own entry, so that `@20syldev/logger.ts` never loads `node:http`.
+`logger.serve(3000)` still works and does the same: it gets `node:http` only when it is called.
+
+A request target that is not a URL gets a `400`.
 
 Query parameters for ordering and filtering:
 
@@ -160,7 +244,7 @@ Creates a logger instance with the following options:
 
 | Option       | Default       | Description                                                                                                   |
 | ------------ | ------------- | ------------------------------------------------------------------------------------------------------------- |
-| `maxEntries` | `1000`        | Maximum logs in memory (FIFO eviction)                                                                        |
+| `maxEntries` | `1000`        | Maximum logs in memory (FIFO eviction, a number of `0` or `NaN` sets no limit as in 1.0.2)                    |
 | `cors`       | `"*"`         | CORS origin header for `serve()`                                                                              |
 | `order`      | `"asc"`       | Default sort order (`"asc"` or `"desc"`)                                                                      |
 | `sort`       | `"timestamp"` | Default sort field                                                                                            |
@@ -169,6 +253,8 @@ Creates a logger instance with the following options:
 | `maxAge`     | `null`        | TTL in seconds (auto-removes old entries)                                                                     |
 | `level`      | `"debug"`     | Minimum level to store (`"debug"`, `"info"`, `"warn"`, `"error"`)                                             |
 | `timeFormat` | `"time"`      | Timestamp format: `"time"`, `"iso"`, `"locale"`, `"date"`, `"datetime"`, `"utc"`, or `(date: Date) => string` |
+| `redact`     | none          | `(entry) => entry \| null`, applied before storing and printing, `null` drops the entry                       |
+| `now`        | `Date.now`    | `() => number`, the clock for timestamps and `maxAge`                                                         |
 
 ### Methods
 
@@ -178,9 +264,10 @@ Creates a logger instance with the following options:
 | `.debug(entry)` / `.info(entry)` / `.warn(entry)` / `.error(entry)` | Same as `.log()`, tagged with the matching level.                                       |
 | `.request(req, res, extras)`                                        | Logs from Node.js HTTP objects. Returns the entry or `null`.                            |
 | `.print(entry)`                                                     | Manually prints an entry to console.                                                    |
-| `.entries()`                                                        | Returns all stored logs (sorted, TTL-filtered).                                         |
+| `.entries(options)`                                                 | Returns stored logs (sorted, TTL-filtered), filtered by `level`, `since` and `limit`.   |
+| `.size`                                                             | Number of stored logs, without a copy.                                                  |
 | `.clear()`                                                          | Removes all stored logs.                                                                |
-| `.serve(port)`                                                      | Starts an HTTP server serving logs as JSON.                                             |
+| `.serve(port)`                                                      | Starts an HTTP server serving logs as JSON (same as `serve(logger, port)`).             |
 | `.group(name)`                                                      | Creates a sub-logger with a namespace.                                                  |
 | `.on(event, cb)`                                                    | Listens to events (`"log"`, `"clear"`).                                                 |
 | `.off(event, cb)`                                                   | Removes an event listener.                                                              |
@@ -204,7 +291,12 @@ import {
     // Event bus
     createEventBus, // Standalone event emitter (used internally)
 } from "@20syldev/logger.ts";
+
+// HTTP server, in its own entry
+import { serve } from "@20syldev/logger.ts/serve";
 ```
+
+The `serve` entry needs `moduleResolution` set to `node16`, `nodenext` or `bundler` in TypeScript.
 
 **TypeScript types:**
 
@@ -215,6 +307,7 @@ import type {
     Logger,
     SubLogger,
     LoggerOptions,
+    EntriesOptions,
     Theme,
     CustomTheme,
     ThemeColors,
@@ -226,3 +319,13 @@ import type {
     ServeContext,
 } from "@20syldev/logger.ts";
 ```
+
+## Scripts
+
+```console
+npm run check   # Types, lint and format
+npm test        # Build, then run the tests with node --test
+```
+
+The tests run on the built files, and the clock is given by the test, so they do not depend on
+the time.
